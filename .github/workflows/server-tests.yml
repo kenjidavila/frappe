@@ -122,27 +122,19 @@ jobs:
 
           if [ -n "$IMPACT_MAP_OUTFILE" ]; then
             export COVERAGE_DYNAMIC_CONTEXT=test_function
-            export COVERAGE_FILE="$GITHUB_WORKSPACE/sites/.coverage.parallel"
           fi
 
           status=0
-          bench --site test_site run-tests \
-            --app frappe \
-            --workers "$WORKERS" \
-            --shard "$SHARD/$SHARDS" \
-            --retries 1 \
-            --coverage \
-            "${module_args[@]}" || status=1
-          if [ -f sites/coverage.xml ]; then
-            mv sites/coverage.xml sites/coverage-parallel.xml
-          fi
-
           if [ "$SHARD" -eq 1 ]; then
             bench serve --port 8000 &>> "$GITHUB_WORKSPACE/bench_start.log" &
             web_pid=$!
             bench worker &>> "$GITHUB_WORKSPACE/bench_start.log" &
             worker_pid=$!
-            trap 'kill "$web_pid" "$worker_pid" 2>/dev/null || true' EXIT
+            cleanup_services() {
+              kill "$web_pid" "$worker_pid" 2>/dev/null || true
+              wait "$web_pid" "$worker_pid" 2>/dev/null || true
+            }
+            trap cleanup_services EXIT
 
             if ! curl --fail --silent --show-error \
               --retry 30 --retry-delay 1 --retry-connrefused \
@@ -167,6 +159,24 @@ jobs:
                 mv sites/coverage.xml "sites/coverage-$service.xml"
               fi
             done
+
+            cleanup_services
+            trap - EXIT
+          fi
+
+          if [ -n "$IMPACT_MAP_OUTFILE" ]; then
+            export COVERAGE_FILE="$GITHUB_WORKSPACE/sites/.coverage.parallel"
+          fi
+
+          bench --site test_site run-tests \
+            --app frappe \
+            --workers "$WORKERS" \
+            --shard "$SHARD/$SHARDS" \
+            --retries 1 \
+            --coverage \
+            "${module_args[@]}" || status=1
+          if [ -f sites/coverage.xml ]; then
+            mv sites/coverage.xml sites/coverage-parallel.xml
           fi
 
           if [ -n "$IMPACT_MAP_OUTFILE" ]; then
