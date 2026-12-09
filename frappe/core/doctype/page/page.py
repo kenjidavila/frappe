@@ -297,6 +297,7 @@ class Page(Document):
 
 						template = frappe.render_template(template, context)
 					self.script = html_to_js_template(fname, template) + self.script
+					self.content = template
 
 					# flag for not caching this page
 					self._dynamic_page = True

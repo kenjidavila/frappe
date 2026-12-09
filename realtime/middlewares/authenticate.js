@@ -17,6 +17,7 @@ function authenticate_with_frappe(socket, next) {
 
 	if (namespace != get_site_name(socket)) {
 		next(new Error("Invalid namespace"));
+		return;
 	}
 
 	if (get_hostname(socket.request.headers.host) != get_hostname(socket.request.headers.origin)) {
@@ -92,6 +93,14 @@ function authenticate_with_frappe(socket, next) {
 function get_site_name(socket) {
 	if (socket.site_name) {
 		return socket.site_name;
+	}
+	// Multi-tenant portal (app.rondo.technology): nginx forwards
+	// X-Frappe-Site-Name=$host (the portal), so the tenant cookie wins,
+	// mirroring tenant_router.py on the WSGI side.
+	const cookies = cookie.parse(socket.request.headers.cookie || "");
+	const tenant = cookies.dinvbox_site;
+	if (tenant && tenant.indexOf("/") === -1 && tenant.indexOf("..") === -1) {
+		socket.site_name = tenant;
 	} else if (socket.request.headers["x-frappe-site-name"]) {
 		socket.site_name = get_hostname(socket.request.headers["x-frappe-site-name"]);
 	} else if (
